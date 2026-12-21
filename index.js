@@ -4,12 +4,14 @@ const keyOperators = new Set(['?', '&', ';']);
 const operators = new Set(['+', '#', '.', '/', '?', '&', ';']);
 const separator = (operator) => (operator === '' || operator === '+' || operator == '#' ? ',' : operator === '?' ? '&' : operator);
 const isDefined = (value) => value !== undefined && value !== null;
-const encodeUnreserved = (string) => encodeURIComponent(string).replace(/[!'()*]/g, (char) => '%' + char.charCodeAt(0).toString(16).toUpperCase());
+const encodeUnreserved = (string) => (typeof string === 'string' && !/[^A-Za-z0-9_.~-]/.test(string) ? string : encodeURIComponent(string).replace(/[!'()*]/g, (char) => '%' + char.charCodeAt(0).toString(16).toUpperCase()));
 const encodeReserved = (string) =>
-    string
-        .split(/(%[0-9A-Fa-f]{2})/g)
-        .map((part, i) => (i % 2 ? part : encodeURI(part).replace(/%5B/g, '[').replace(/%5D/g, ']')))
-        .join('');
+    typeof string === 'string' && !/[^A-Za-z0-9_.!~*'();,/?:@&=+$#\[\]-]/.test(string)
+        ? string
+        : string
+              .split(/(%[0-9A-Fa-f]{2})/g)
+              .map((part, i) => (i % 2 ? part : encodeURI(part).replace(/%5B/g, '[').replace(/%5D/g, ']')))
+              .join('');
 const encodeValue = (operator, value, key) => {
     value = operator === '+' || operator === '#' ? encodeReserved(value) : encodeUnreserved(value);
     return key ? encodeReserved(key) + '=' + value : value;
@@ -64,12 +66,13 @@ function parseUrlTemplate(template, validate) {
                 if (first + expression) {
                     const values = [];
                     const operator = operators.has(first) ? first : ((expression = first + expression), '');
-                    let defined = expression.split(/,/g).length;
+                    const variables = expression.split(',');
+                    let defined = variables.length;
                     // Expand each variable specification using the validator's relaxed modifier syntax.
-                    expression.split(/,/g).forEach((variable) => {
+                    variables.forEach((variable) => {
                         const match = /(?<key>[^:\*]*)(?::(?<length>[^\*]+)|(?<explode>\*))?/.exec(variable).groups;
                         const key = match.key;
-                        const value = typeof callback === 'function' ? callback(key) : vars[key];
+                        const value = typeof callback === 'function' ? callback(key) : Object.hasOwn(vars, key) ? vars[key] : undefined;
                         if (!isDefined(value)) defined--;
                         if (isDefined(value) && value !== '') {
                             if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
@@ -83,7 +86,11 @@ function parseUrlTemplate(template, validate) {
                                 if (validate && match.length) throw new SyntaxError('invalid limit modifier on objects.');
                                 if (match.explode) {
                                     if (Array.isArray(value)) {
-                                        value.filter(isDefined).forEach((item) => values.push(encodeValue(operator, item, keyOperators.has(operator) ? key : '')));
+                                        for (let i = 0; i < value.length; i++) {
+                                            if (!Object.hasOwn(value, i)) continue;
+                                            const item = value[i];
+                                            if (isDefined(item)) values.push(encodeValue(operator, item, keyOperators.has(operator) ? key : ''));
+                                        }
                                     } else {
                                         Object.keys(value).forEach((key) => {
                                             if (isDefined(value[key])) values.push(encodeValue(operator, value[key], key));
@@ -92,7 +99,11 @@ function parseUrlTemplate(template, validate) {
                                 } else {
                                     const array = [];
                                     if (Array.isArray(value)) {
-                                        value.filter(isDefined).forEach((item) => array.push(encodeValue(operator, item)));
+                                        for (let i = 0; i < value.length; i++) {
+                                            if (!Object.hasOwn(value, i)) continue;
+                                            const item = value[i];
+                                            if (isDefined(item)) array.push(encodeValue(operator, item));
+                                        }
                                     } else {
                                         Object.keys(value).forEach((key) => {
                                             if (isDefined(value[key])) {
@@ -125,7 +136,7 @@ function parseUrlTemplate(template, validate) {
 // recursive compile
 function recursiveCompileUrlTemplate(vars, key, callback) {
     let prev;
-    let result = vars[key];
+    let result = Object.hasOwn(vars, key) ? vars[key] : undefined;
     do {
         prev = result;
         result = decodeURIComponent(parseUrlTemplate(result).expand(vars, callback));

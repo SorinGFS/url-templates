@@ -188,7 +188,7 @@ console.log(recursiveCompileUrlTemplate(vars, 'start')); // returns '[1,2,3]';
 ```js title="js"
 const { recursiveCompileUrlTemplate } = require('url-templates');
 const vars = { start: '[{foo},{bar,baz}]', foo: 1, bar: 2, baz: 3 };
-console.log(recursiveCompileUrlTemplate(vars, 'start', (key) => vars[key] * 2)); // returns '[2,4,6]';
+console.log(recursiveCompileUrlTemplate(vars, 'start', (key) => Object.hasOwn(vars, key) ? vars[key] * 2 : undefined)); // returns '[2,4,6]';
 ```
 
 </details>
@@ -200,7 +200,7 @@ The library separates syntax validation from expansion so callers can choose str
 1. `isUrlTemplate` checks the input type, literal characters, expression boundaries, operators, variable names, and modifiers.
 2. `inspectUrlTemplate` performs that validation while recording literals and parsed variable specifications in an AST.
 3. `parseUrlTemplate` validates once before creating an expander; `compileUrlTemplate` creates the expander without validation.
-4. Expansion obtains each value from `vars[key]`, or from `callback(key)` when a callback is supplied.
+4. Expansion obtains each value from an own property of `vars`, or from `callback(key)` when a callback is supplied.
 5. Undefined and `null` values are omitted during validated expansion. In non-validated expansion, a wholly unresolved expression is retained for later processing.
 6. Strings, numbers, and booleans expand as scalar values. Arrays and objects follow RFC 6570 list, associative, prefix, and explode behavior.
 7. Simple expansion percent-encodes reserved characters. Reserved (`+`) and fragment (`#`) expansion preserve characters that may carry URI structure.
